@@ -181,6 +181,8 @@ namespace YMH219_FaceRecognition
             _currentFrame?.Dispose();
             _currentFrame = inputFrame.Clone();
 
+            List<(Rect Kutu, string Metin, bool Bilinmeyen)> etiketler = new List<(Rect, string, bool)>();
+
             using (Mat displayMat = inputFrame.Clone())
             using (Mat gray = new Mat())
             {
@@ -207,12 +209,11 @@ namespace YMH219_FaceRecognition
                         using (Mat faceROI = new Mat(gray, rect))
                         {
                             var (label, confidence) = RecognizeFace(faceROI);
-                            Scalar boxColor = label == "Bilinmeyen" ? Scalar.OrangeRed : Scalar.LimeGreen;
+                            bool bilinmeyen = label == "Bilinmeyen";
+                            Scalar boxColor = bilinmeyen ? Scalar.OrangeRed : Scalar.LimeGreen;
 
                             Cv2.Rectangle(displayMat, rect, boxColor, 3);
-                            string tag = $"{label} (%{confidence:F1})";
-                            Cv2.PutText(displayMat, tag, new OpenCvSharp.Point(rect.X, Math.Max(rect.Y - 10, 20)),
-                                HersheyFonts.HersheySimplex, 0.7, boxColor, 2);
+                            etiketler.Add((rect, $"{label} (%{confidence:F1})", bilinmeyen));
 
                             if (rect == faces[0])
                             {
@@ -223,6 +224,7 @@ namespace YMH219_FaceRecognition
                 }
 
                 Bitmap bmp = BitmapConverter.ToBitmap(displayMat);
+                EtiketleriCiz(bmp, etiketler);
 
                 if (picBox.InvokeRequired)
                 {
@@ -240,6 +242,40 @@ namespace YMH219_FaceRecognition
                     picBox.Image = bmp;
                     old?.Dispose();
                     lblResult.Text = statusText;
+                }
+            }
+        }
+
+        private void EtiketleriCiz(Bitmap bmp, List<(Rect Kutu, string Metin, bool Bilinmeyen)> etiketler)
+        {
+            if (etiketler.Count == 0)
+                return;
+
+            float yaziBoyutu = Math.Max(16f, bmp.Width / 32f);
+
+            using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bmp))
+            using (System.Drawing.Font font = new System.Drawing.Font("Segoe UI", yaziBoyutu,
+                System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Pixel))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+
+                foreach (var etiket in etiketler)
+                {
+                    System.Drawing.SizeF boyut = g.MeasureString(etiket.Metin, font);
+                    float x = Math.Max(0, Math.Min(etiket.Kutu.X, bmp.Width - boyut.Width));
+                    float y = Math.Max(0, etiket.Kutu.Y - boyut.Height - 4);
+
+                    System.Drawing.Color yaziRengi = etiket.Bilinmeyen
+                        ? System.Drawing.Color.OrangeRed
+                        : System.Drawing.Color.LimeGreen;
+
+                    using (System.Drawing.Brush arka = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(170, 0, 0, 0)))
+                    using (System.Drawing.Brush yazi = new System.Drawing.SolidBrush(yaziRengi))
+                    {
+                        g.FillRectangle(arka, x, y, boyut.Width, boyut.Height);
+                        g.DrawString(etiket.Metin, font, yazi, x, y);
+                    }
                 }
             }
         }
